@@ -1047,7 +1047,7 @@ setTimeout(function(){var p=document.getElementById("splash");if(p)p.remove()},1
 <script id="mainjs" type="text/plain">/* ---- core.js ---- */
 /* ===== HSK Study Lab · core: dữ liệu, trạng thái, pinyin, tách từ, giọng đọc, khóa bài/chặng ===== */
 'use strict';
-const APP_VER = '8.7 (build_98)';
+const APP_VER = '8.7.1 (build_98b)';
 const PASS = 85;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -5872,7 +5872,11 @@ function nextGate() {
   return null;
 }
 /* build_95: số thẻ ôn mỗi ngày (15/20/30) + nhịp học Nhẹ (½ bài/ngày) */
-const DAY_CARDS = [10, 15, 20, 30, 50]; const dayCards = () => DAY_CARDS.includes(+S.settings.dayCards) ? +S.settings.dayCards : 20;
+/* build_98b: thêm mức 0 = "Tất cả" (ôn hết thẻ đến hạn trong ngày, không giới hạn) */
+const DAY_CARDS = [10, 15, 20, 30, 50, 0], DC_ALL = 9999;
+const dcAll = () => S.settings.dayCards !== undefined && S.settings.dayCards !== null && S.settings.dayCards !== '' && +S.settings.dayCards === 0;
+const dayCards = () => dcAll() ? DC_ALL : DAY_CARDS.includes(+S.settings.dayCards) ? +S.settings.dayCards : 20;
+const dcText = () => dcAll() ? 'ôn hết thẻ đến hạn' : dayCards() + '/ngày';
 const paceLight = () => S.settings.pace === 'light';
 /* ngày 1 của bài theo nhịp Nhẹ: chỉ học bài + nửa đầu các bước luyện; kiểm tra để hôm sau */
 function paceDay1(cid) { if (!paceLight() || !cid) return false; const p = (S.paceDay || {})[cid]; return p === dayKey(); }
@@ -5905,7 +5909,8 @@ function questList() {
 function questInfo(it) {
   const cap = (n, t) => Math.min(n, t);
   if (it.id === 'srs') {
-    const p = dayQ('srs'), none = srsDueCount() === 0;
+    /* build_98b: mục tiêu tính lại theo thẻ đến hạn HIỆN TẠI (trước đây chốt từ sáng → thẻ đến hạn sau đó bị tính là tồn) */
+    const p = dayQ('srs'), none = srsDueCount() === 0; it = Object.assign({}, it, { target: Math.max(1, Math.min(dayCards(), p + srsDueCount())) });
     return { ic: '复', title: `Ôn ${it.target} thẻ đến hạn`, sub: none && p ? 'Đã ôn hết thẻ hôm nay' : `${cap(p, it.target)}/${it.target} lượt thẻ · lượt này đúng ${Math.max(1, it.target - p)} thẻ`, done: p >= it.target || (none && p > 0), go: `startSrs('all',${Math.max(1, it.target - p)})` };
   }
   if (it.id === 'lesson') {
@@ -6029,8 +6034,7 @@ const G4 = {
 /* phần thẻ còn lại của hôm nay (theo nhiệm vụ thẻ ≤ 20) + thẻ tồn */
 function rvSrsLeft() {
   const due = srsDueCount(); if (!due) return { left: 0, backlog: 0, due, target: 0, doneQ: dayQ('srs') };
-  let it = null; try { it = questList().find(x => x.id === 'srs'); } catch (e) { }
-  const target = it ? it.target : dayCards();
+  const target = dayCards();  /* build_98b: mức thẻ/ngày tính trên cả ngày (không chốt theo số thẻ đến hạn lúc sáng) */
   const left = Math.min(due, Math.max(0, target - dayQ('srs')));
   return { left, backlog: Math.max(0, due - left), due, target, doneQ: dayQ('srs') };
 }
@@ -6092,7 +6096,7 @@ function rvTotals() { const l = srsLists(), ks = [...l.due, ...l.fresh]; return 
 function rvSumText() { const t = rvTotals(); return t.v + t.g ? 'Cần ôn: ' + [t.v ? t.v + ' từ vựng' : '', t.g ? t.g + ' ngữ pháp' : ''].filter(Boolean).join(' · ') : ''; }
 const rvMin = n => Math.max(3, Math.round(n * 0.35));
 /* build_97: thời gian mỗi ngày theo mức Thẻ ôn mỗi ngày (Tôi): đủ N thẻ + câu sai + kỹ năng yếu (+ viết tay) */
-const rvDayMin = () => rvMin(dayCards() + RV_ERR + RV_WEAK + (xhOn() ? RV_HW : 0));
+const rvDayMin = () => rvMin((dcAll() ? Math.max(20, Math.min(200, srsDueCount())) : dayCards()) + RV_ERR + RV_WEAK + (xhOn() ? RV_HW : 0));
 const rvEst = () => rvMin(rvSrsLeft().left + Math.min(RV_ERR, errsList().length) + RV_WEAK + (xhOn() ? RV_HW : 0));
 function rvTitle() { const l = rvSrsLeft(), r = rvSess(); if (r && !r.fin) return `Ôn hôm nay · làm tiếp ${r.done}/${r.n}`; return l.left ? `Ôn hôm nay ${l.left} thẻ · ~${rvEst()} phút` : `Ôn hôm nay ~${rvEst()} phút`; }
 const warmDone = () => true, warmNeed = () => false;
@@ -6132,7 +6136,7 @@ function todayCard() {
   else if (nothing) { btn = 'Ôn nhanh 14 câu'; sub = 'Không có thẻ đến hạn · trộn câu từ các bài đã học'; }
   else { btn = 'Bắt đầu'; sub = `khoảng ${rvEst()} phút · ôn xong rồi vào bài mới`; }
   const go = inProg ? 'startToday()' : finToday && !l.left ? 'startDaily()' : 'startToday(true)';
-  const sum = tot.v + tot.g ? `<div class="rvsum"><b>Cần ôn: ${[tot.v ? tot.v + ' từ vựng' : '', tot.g ? tot.g + ' ngữ pháp' : ''].filter(Boolean).join(' · ')}</b> → hôm nay ôn <b>${l.left}</b>${l.doneQ ? ` <span class="muted">(đã ôn ${l.doneQ})</span>` : ''} <span class="muted">· mức ${dayCards()}/ngày, đổi ở Tôi</span></div>` : '';
+  const sum = tot.v + tot.g ? `<div class="rvsum"><b>Cần ôn: ${[tot.v ? tot.v + ' từ vựng' : '', tot.g ? tot.g + ' ngữ pháp' : ''].filter(Boolean).join(' · ')}</b> → hôm nay ôn <b>${l.left}</b>${l.doneQ ? ` <span class="muted">(đã ôn ${l.doneQ})</span>` : ''} <span class="muted">· mức ${dcText()}, đổi ở Tôi</span></div>` : '';
   const back = l.backlog ? `<div class="ft">Còn ${l.backlog} thẻ tồn → tự ôn dần ${Math.max(1, Math.ceil(l.backlog / dayCards()))} ngày tới, không dồn</div>` : finToday ? `<div class="ft">Kết quả lượt hôm nay: đúng ${r.c.ok}/${r.n}</div>` : '';
   return `<button class="tday ${finToday && nothing ? 'fin' : ''}" onclick="${go}"><div class="h"><span class="ic zh">复</span><span><b>▶ Ôn hôm nay</b><small>${sub}</small></span></div>
    ${sum}${parts.length && !(finToday && nothing) ? `<div class="parts">${parts.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
@@ -6145,7 +6149,7 @@ function practicePage() {
   const wk = weakSkill(), noKn = !knownIds().length;
   if (noKn && ['learned', 'pick'].includes(practiceScope)) practiceScope = 'lesson';
   const chip = (k, t) => `<button class="chip ${practiceScope === k ? 'on' : ''}" onclick="practiceScope='${k}';render()" ${k !== 'lesson' && noKn ? 'disabled' : ''}>${t}</button>`;
-  return headBand('练习', 'Ôn & Luyện', `Mỗi ngày ~${rvDayMin()} phút (${dayCards()} thẻ) · luyện thêm khi rảnh`, '') + `<div class="page">
+  return headBand('练习', 'Ôn & Luyện', `Mỗi ngày ~${rvDayMin()} phút (${dcAll() ? 'hết thẻ đến hạn' : dayCards() + ' thẻ'}) · luyện thêm khi rảnh`, '') + `<div class="page">
    ${todayCard()}
    <h2 class="st"><span class="zh">练</span> Luyện thêm <span class="muted tiny">khi còn thời gian</span></h2>
    <div class="scp">${chip('lesson', 'Bài ' + esc(lessonNo(lessonId)) + ' đang chọn')}${chip('learned', 'Các bài đã học')}${chip('pick', pickIds().length ? `Chọn bài (${pickIds().length})` : 'Chọn bài ▾')}</div>${practiceScope === 'pick' ? pickBox() : ''}
@@ -6655,7 +6659,7 @@ function mePage() {
   <section class="card" id="me-pace"><div class="section-title">🌱 Nhịp học</div>
    <div class="seg95">${[['light', 'Nhẹ', '½ bài/ngày'], ['std', 'Chuẩn', '1 bài/ngày']].map(([k, t, d]) => `<button class="chip ${(st.pace || 'std') === k ? 'on' : ''}" onclick="setS('pace','${k}')">${t}<small>${d}</small></button>`).join('')}</div>
    <p class="muted tiny" style="margin:2px 0 6px">Nhẹ: hôm đầu học bài khóa, từ, ngữ pháp + nửa đầu các bước luyện; hôm sau các bước còn lại + kiểm tra. Còn sức vẫn học tiếp được.</p>
-   <div class="set"><span>Thẻ ôn mỗi ngày<br><span class="muted tiny">số từ vựng + ngữ pháp ôn trong “Ôn hôm nay” (làm trước bài mới) · khoảng ${typeof rvDayMin === 'function' ? rvDayMin() : 10} phút/ngày</span></span><span class="chips2">${DAY_CARDS.map(n => `<button class="chip ${n === dayCards() ? 'on' : ''}" onclick="setS('dayCards',${n})">${n}</button>`).join('')}</span></div>
+   <div class="set"><span>Thẻ ôn mỗi ngày<br><span class="muted tiny">số từ vựng + ngữ pháp ôn trong “Ôn hôm nay” (làm trước bài mới) · khoảng ${typeof rvDayMin === 'function' ? rvDayMin() : 10} phút/ngày</span></span><span class="chips2">${DAY_CARDS.map(n => `<button class="chip ${(n || DC_ALL) === dayCards() ? 'on' : ''}" onclick="setS('dayCards',${n})">${n || 'Tất cả'}</button>`).join('')}</span></div>
   </section>
   <section class="card"><div class="section-title">🔒 Học tuần tự</div>
    <div class="set"><span>Khóa bài<br><span class="muted tiny">đạt ≥ ${PASS}% kiểm tra (và chặng) mới mở bài sau</span></span>${onOff(st.seqLesson, `setS('seqLesson',${!st.seqLesson})`)}</div>
