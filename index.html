@@ -1042,7 +1042,7 @@ setTimeout(function(){var p=document.getElementById("splash");if(p)p.remove()},1
 <script id="mainjs" type="text/plain">/* ---- core.js ---- */
 /* ===== HSK Study Lab · core: dữ liệu, trạng thái, pinyin, tách từ, giọng đọc, khóa bài/chặng ===== */
 'use strict';
-const APP_VER = '8.4 (build_96)';
+const APP_VER = '8.4.1 (build_96b)';
 const PASS = 85;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3914,7 +3914,8 @@ function xDiffSort(items, meta) {
 const X_SRS_H = ['mean', 'listen', 'recog', 'hv', 'tonePick', 'tone', 'fill'], X_SRS_M = ['meanR', 'listen', 'fill', 'cloze', 'translate', 'dict', 'py'];
 function xSrsMark(c) { const k = dayKey(); if (!S.srsToday || S.srsToday.d !== k) S.srsToday = { d: k, w: {} }; S.srsToday.w[c.k + ':' + c.id] = 1; }
 function xSrsQ(key, cnt, used) {
-  const c = S.srs[key], v = c && DATA.idx.vocabByCode[c.id]; if (!v) return null;
+  const c = S.srs[key]; if (c && c.k === 'g') return xSrsGQ(key, cnt, used);
+  const v = c && DATA.idx.vocabByCode[c.id]; if (!v) return null;
   const list = (c.d === 'h' ? X_SRS_H : X_SRS_M).slice();
   const wk = S.hwWeak || {}, hasWeak = Array.from(hanOnly(v['Từ'] || '')).some(ch => wk[ch]);
   const cands = shuffle(list).sort((a, b) => ((cnt[a] || 0) - (hasWeak && ['meanR', 'dict', 'listen'].includes(a) ? 2 : 0)) - ((cnt[b] || 0) - (hasWeak && ['meanR', 'dict', 'listen'].includes(b) ? 2 : 0)));
@@ -3928,8 +3929,18 @@ function xSrsQ(key, cnt, used) {
   }
   return null;
 }
+/* build_96b: thẻ ngữ pháp (k='g') → câu hỏi từ câu ví dụ của điểm ngữ pháp (sắp xếp câu / chọn câu dịch / nghe chép) */
+function xSrsGQ(key, cnt, used) {
+  const c = S.srs[key], g = c && DATA.idx.grammarByCode[c.id]; if (!g) return null;
+  const refs = shuffle([1, 2, 3].map(n => `G:${c.id}:${n}`).filter(r => sentRef(r)));
+  for (const r of refs) for (const k of shuffle(['arrange', 'translate', 'dict'])) {
+    let q = null; try { q = makeQ(k, sentRef(r)); } catch (e) { q = null; }
+    if (q && !used.has(q.kind + '|' + q.ref)) { cnt[k] = (cnt[k] || 0) + 1; q.srsKey = key; used.add(q.kind + '|' + q.ref); return q; }
+  }
+  return null;
+}
 function xSrsStart(filter, limit) {
-  const pk = srsPick(filter, limit), l = pk.l, keys = pk.keys.filter(k => S.srs[k] && S.srs[k].k === 'v');
+  const pk = srsPick(filter, limit), l = pk.l, keys = pk.keys.filter(k => S.srs[k] && xSrsQ(k, {}, new Set()));
   if (!keys.length) return pk.total ? startSrsFlip(filter, limit) : toast('Hôm nay không còn thẻ nào cần ôn 🎉');
   openSess({ key: null, type: 'practice', title: 'Ôn thẻ ngắt quãng', srs: true, noSort: true, back: lastHub || 'practice' }, () => {
     const cnt = {}, used = new Set(), items = [];
@@ -6043,7 +6054,7 @@ function rvHwQs(n, used) {
 }
 function rvItems(nSrs, nErr, nWeak, nHw) {
   const items = [], used = new Set(), add = q => { if (q && !used.has(q.kind + '|' + q.ref)) { used.add(q.kind + '|' + q.ref); items.push(q); return 1; } return 0; };
-  if (nSrs > 0) { const pk = srsPick('all', nSrs), cnt = {}; const u2 = new Set(); pk.keys.filter(k => S.srs[k] && S.srs[k].k === 'v').forEach(k => { try { add(xSrsQ(k, cnt, u2)); } catch (e) { } }); }
+  if (nSrs > 0) { const pk = srsPick('all', nSrs), cnt = {}; const u2 = new Set(); pk.keys.filter(k => S.srs[k]).forEach(k => { try { add(xSrsQ(k, cnt, u2)); } catch (e) { } }); }  /* build_96b: cả thẻ ngữ pháp */
   errsList().sort((a, b) => b.n - a.n).slice(0, nErr * 2).forEach(sp => { if (items.filter(q => q.errKey).length >= nErr) return; let q = null; try { q = qFromSpec(sp); } catch (e) { } if (q) { q.errKey = sp.key; add(q); } });
   const wk = weakSkill(); if (wk && nWeak) { try { let k = 0; buildGroup('sk:' + wk.k, 'learned').forEach(q => { if (k < nWeak && add(q)) k++; }); } catch (e) { } }
   rvHwQs(nHw, used).forEach(q => items.push(q));
@@ -6058,7 +6069,9 @@ function startToday(fresh) {
   if (r && r.fin) {
     /* build_96: đã làm xong lượt hôm nay → chỉ ôn nốt các thẻ đến hạn còn lại (nếu có), không trộn thêm câu cho đủ 14 */
     if (!l.left) { toast('Hôm nay đã ôn xong 🎉 Mai quay lại nhé'); if (page !== 'practice') go('practice'); else render(); return; }
-    return openSess({ key: rvKey(), type: 'practice', title: 'Ôn hôm nay · thẻ còn lại', srs: true, noSort: true, today: 1, more: 1 }, () => { const it = shuffle(rvItems(Math.min(RV_SRS, l.left), 0, 0, 0)); return xSpread(it, it.length, 99); }, true);
+    const it0 = shuffle(rvItems(Math.min(RV_SRS, l.left), 0, 0, 0));
+    if (!it0.length) return startSrsFlip('all', l.left);   /* build_96b: thẻ không tạo được câu hỏi → ôn kiểu lật thẻ (không báo "chưa đủ dữ liệu") */
+    return openSess({ key: rvKey(), type: 'practice', title: 'Ôn hôm nay · thẻ còn lại', srs: true, noSort: true, today: 1, more: 1 }, () => xSpread(it0, it0.length, 99), true);
   }
   openSess({ key: rvKey(), type: 'practice', title: 'Ôn hôm nay', srs: true, noSort: true, today: 1 }, () => {
     let items = rvItems(Math.min(RV_SRS, l.left), RV_ERR, RV_WEAK, RV_HW);
