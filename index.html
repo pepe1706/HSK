@@ -472,6 +472,8 @@ details.adv{margin:12px 0 10px}details.adv>summary{cursor:pointer;font-weight:90
 .prtop{display:flex;justify-content:flex-end;margin:-4px -4px 2px}.prpybtn{padding:4px 10px;font-size:13px;min-height:0}
 .prnopy .prline small,.prnopy .prpy,.prnopy .prfb .muted{visibility:hidden}
 
+.drill{cursor:pointer}.drill .qgo.redo{background:var(--card);border:1.5px solid var(--seal);color:var(--seal);border-radius:10px;padding:7px 10px;font-weight:900;font-size:13px;font-family:inherit}
+
 /* ===== Viết tay ===== */
 .hw-wrap{padding-bottom:8px}
 .hw-cfg{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
@@ -1049,7 +1051,7 @@ setTimeout(function(){var p=document.getElementById("splash");if(p)p.remove()},1
 <script id="mainjs" type="text/plain">/* ---- core.js ---- */
 /* ===== HSK Study Lab · core: dữ liệu, trạng thái, pinyin, tách từ, giọng đọc, khóa bài/chặng ===== */
 'use strict';
-const APP_VER = '8.9 (build_100)';
+const APP_VER = '8.9 (build_107)';
 const PASS = 85;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1391,7 +1393,7 @@ function progWarn() { if (PROG.warned) return; PROG.warned = 1; setTimeout(() =>
 /* dọn bộ câu cũ: bộ câu ngày cũ ('d:…') và bộ câu không mở quá SESS_DAYS ngày (điểm đã lưu ở qstat vẫn còn) */
 function progPruneSess() {
   let n = 0; const lim = Date.now() - SESS_DAYS * 864e5, dk = 'd:' + dayKey();
-  for (const k of Object.keys(S.sess || {})) { const s = S.sess[k]; if (!s || !s.items || (k.startsWith('d:') && k !== dk) || (s.at || 0) < lim) { delete S.sess[k]; n++; } }
+  for (const k of Object.keys(S.sess || {})) { const s = S.sess[k]; if (!s || !s.items || (k.startsWith('d:') && k !== dk) || ((s.at || 0) < lim && !drillKept(k))) { delete S.sess[k]; n++; } }
   return n;
 }
 /* chưa đọc được tiến độ (máy chậm): không ghi đè, thử đọc lại rồi tải lại trang */
@@ -5388,7 +5390,9 @@ const MAX_SESS = 60;
 function scopeKey(scope) { if (scope === 'pick') return 'P:' + pickIds().map(noOf).join('.'); return scope === 'lesson' ? 'L:' + (lessonId && lesson(lessonId) ? lessonId : currentLessonId()) : scope === 'cp' ? 'C:' + lessonId : scope; }
 function pKey(k, scope) { return 'p:' + k + ':' + scopeKey(scope); }
 function statOf(key) { return S.qstat[key] || null; }
-function pruneSess() { const ks = Object.keys(S.sess); if (ks.length <= MAX_SESS) return; ks.sort((a, b) => (S.sess[a].at || 0) - (S.sess[b].at || 0)).slice(0, ks.length - MAX_SESS).forEach(k => delete S.sess[k]); }
+/* build_107: bộ câu của bước bài tập (p:st:n:L|C:bài) đã đạt được GIỮ để bấm vào xem lại kết quả; chỉ bị thay khi bấm "Làm lại" */
+function drillKept(k) { try { if (!/^p:st:\d:[LC]:/.test(k)) return false; const st = S.qstat && S.qstat[k]; return !!(st && (st.best || 0) >= DRILL_PASS && S.sess[k] && S.sess[k].items); } catch (e) { return false; } }
+function pruneSess() { const ks0 = Object.keys(S.sess), ks = ks0.filter(k => !drillKept(k)); if (ks.length <= MAX_SESS) return; ks.sort((a, b) => (S.sess[a].at || 0) - (S.sess[b].at || 0)).slice(0, ks.length - MAX_SESS).forEach(k => delete S.sess[k]); }
 function sessCounts(s) { const n = s.items.length; let ok = 0, bad = 0, hint = 0; for (let i = 0; i < n; i++) { const a = s.ans[i]; if (a) { a.ok ? ok++ : bad++; if (a.hint) hint++; } } return { n, ok, bad, hint, none: n - ok - bad, pct: n ? Math.round(ok / n * 100) : 0 }; }
 function statUpdate() { if (!quiz || !quiz.key) return; const c = sessCounts(quiz.s), old = S.qstat[quiz.key] || {}; S.qstat[quiz.key] = { ok: c.ok, bad: c.bad, n: c.n, hint: c.hint, best: Math.max(old.best || 0, c.pct), stars: Math.max(old.stars ?? 0, starsOf(c.pct, c.hint > 0)), at: Date.now() }; }
 function openSess(meta, builder, fresh) {
@@ -5889,6 +5893,19 @@ function drillState(id) {
   });
   const next = steps.find(x => !x.done) || null;
   return { steps, next, all: steps.every(x => x.done), done: steps.filter(x => x.done).length, sc };
+}
+/* build_107: bước đã đạt – bấm ô = xem kết quả lượt gần nhất (không làm mới); nút "Làm lại" riêng mới xóa lượt cũ */
+function openDrill(id, n) {
+  const key = drillKey(n, id), s = S.sess[key];
+  if (s && s.items && s.items.length) { lessonId = id; if (!isTone(id)) S.lastLesson = id; startPractice('st:' + n, drillScope(id)); if (quiz && quiz.key === key) { quiz.score = sessCounts(quiz.s).pct; go('result', { fresh: 1 }); } return; }
+  const st = S.qstat[key] || {}, d = DRILL[n - 1], stars = starsOf(st.best || 0, false);
+  modal(`<div class="row between" style="margin-bottom:8px"><b>${esc(d.name)}</b><button class="x" onclick="closeModal()">Đóng</button></div><div style="font-size:22px;letter-spacing:2px;margin:6px 0">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div><div><b>✓ Đạt · ${st.best || 0}%</b></div><div class="muted small" style="margin:8px 0">Chi tiết từng câu của lượt này không còn lưu. Điểm tốt nhất vẫn giữ nguyên.</div><div class="qbtns"><button class="btn" onclick="closeModal();redoDrill('${id}',${n})">Làm lại</button></div>`);
+}
+function redoDrill(id, n) {
+  if (!confirm('Làm lại bước này? Kết quả lượt gần nhất sẽ bị xóa (điểm và sao tốt nhất vẫn giữ).')) return;
+  const key = drillKey(n, id), old = S.qstat[key]; lessonId = id; if (!isTone(id)) S.lastLesson = id;
+  startPractice('st:' + n, drillScope(id), true);
+  if (old && quiz && quiz.key === key) { const c = sessCounts(quiz.s); S.qstat[key] = { ok: 0, bad: 0, n: c.n, hint: 0, best: old.best || 0, stars: old.stars ?? 0, at: Date.now() }; save(); }
 }
 function startDrill(id, n) { lessonId = id; if (!isTone(id)) S.lastLesson = id; startPractice('st:' + n, drillScope(id)); }
 const testLocked = id => !!S.settings.lockTest && !drillState(id).all;
@@ -6570,7 +6587,7 @@ function grammarTab(it, rv) {
 function drillRow(d, id, nxt, locked) {
   const pct = d.st ? Math.round(d.st.ok / Math.max(1, d.st.n) * 100) : 0;
   const stat = d.done ? `✓ Đạt · ${d.best}%` : d.st && d.ans ? `${d.ans}/${d.st.n} câu · đúng ${pct}%` : 'Chưa làm';
-  return `<button class="drill ${d.done ? 'done' : ''} ${nxt ? 'next' : ''}" onclick="startDrill('${id}',${d.n})"><span class="no">${d.done ? '✓' : d.no}</span><span class="qic zh">${d.zh}</span><span class="qtx"><b>${esc(d.name)}</b><small>${esc(d.desc)}</small><small class="ds">${stat}</small></span><span class="qgo">${nxt ? 'Làm ▶' : d.done ? 'Làm lại' : '›'}</span></button>`;
+  return `<div class="drill ${d.done ? 'done' : ''} ${nxt ? 'next' : ''}" role="button" tabindex="0" onclick="${d.done ? `openDrill('${id}',${d.n})` : `startDrill('${id}',${d.n})`}"><span class="no">${d.done ? '✓' : d.no}</span><span class="qic zh">${d.zh}</span><span class="qtx"><b>${esc(d.name)}</b><small>${esc(d.desc)}</small><small class="ds">${stat}</small></span>${d.done ? `<button class="qgo redo" onclick="event.stopPropagation();redoDrill('${id}',${d.n})">Làm lại</button>` : `<span class="qgo">${nxt ? 'Làm ▶' : '›'}</span>`}</div>`;
 }
 function exTab(it, rv) {
   const dr = drillState(lessonId), nS = dr.steps.length, testNo = nS + 1, locked = testLocked(lessonId), warn = !dr.all && !locked && nS;
