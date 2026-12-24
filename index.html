@@ -7604,6 +7604,32 @@ if (syOn()) {
   window.addEventListener('online', () => setTimeout(() => sySync(), 3000));
 }
 
+/* So sánh từ dễ nhầm. Mỗi nhóm: từ, [từ, cách dùng, ví dụ, nghĩa], lỗi hay mắc, câu hỏi [câu, đáp án] */
+const CMP = [
+ {w:['来','去','到'],r:[['来','Về phía người nói','你来我家吧。','Bạn đến nhà mình đi.'],['去','Ra xa người nói','我去学校。','Mình đi đến trường.'],['到','Đã tới đích','我到学校了。','Mình đến trường rồi.']],n:'Đứng ở nhà mình mời bạn thì dùng 来, không dùng 去.',q:[['我在家，你___吧。','来'],['他不在这儿，他___北京了。','去'],['八点了，我们___了。','到']]},
+ {w:['二','两'],r:[['二','Đếm số, số thứ tự, số điện thoại','第二课','Bài 2'],['两','Đứng trước lượng từ: 2 cái, 2 người','两个人','hai người']],n:'Không nói 二个人.',q:[['我有___本书。','两'],['今天是星期___。','二'],['现在___点。','两']]},
+ {w:['不','没'],r:[['不','Ý muốn, thói quen, hiện tại hoặc tương lai','我不去。','Mình không đi.'],['没','Việc chưa xảy ra; phủ định của 有','我没去。','Mình đã không đi.']],n:'Phủ định 有 là 没有, không nói 不有.',q:[['我___有钱。','没'],['我___喝茶，我喜欢喝水。','不'],['昨天他___来。','没']]},
+ {w:['会','能','可以'],r:[['会','Biết làm do đã học','我会说汉语。','Mình biết nói tiếng Trung.'],['能','Có khả năng, có điều kiện làm','我今天不能去。','Hôm nay mình không đi được.'],['可以','Được phép','我可以进来吗？','Mình vào được không?']],n:'Xin phép thì dùng 可以, không dùng 会.',q:[['他___开车，他学过。','会'],['这儿___坐吗？','可以'],['我病了，不___上班。','能']]},
+ {w:['的','得','地'],r:[['的','Định ngữ + 的 + danh từ','我的书','sách của mình'],['得','Động từ + 得 + mức độ','他跑得很快。','Anh ấy chạy rất nhanh.'],['地','Trạng ngữ + 地 + động từ','高兴地说','vui vẻ nói']],n:'Cả ba đều đọc nhẹ là de.',q:[['她唱___很好。','得'],['这是老师___电脑。','的'],['他慢慢___走。','地']]},
+ {w:['又','再'],r:[['又','Lặp lại đã xảy ra','他又迟到了。','Anh ấy lại đến muộn.'],['再','Lặp lại chưa xảy ra','请再说一次。','Xin nói lại lần nữa.']],n:'Lời đề nghị làm lại dùng 再.',q:[['明天___来吧。','再'],['昨天下雨，今天___下雨了。','又'],['___见！','再']]},
+ {w:['想','要'],r:[['想','Mong muốn nhẹ nhàng; nhớ','我想喝茶。','Mình muốn uống trà.'],['要','Muốn rõ ràng, cần, sắp','我要一杯茶。','Cho tôi một cốc trà.']],n:'Phủ định của "muốn" thường là 不想; 不要 là "đừng / không lấy".',q:[['我很___妈妈。','想'],['服务员，我___这个。','要'],['___下雨了。','要']]},
+ {w:['知道','认识'],r:[['知道','Biết thông tin','我知道他的名字。','Mình biết tên anh ấy.'],['认识','Quen người, nhận ra chữ, đường','我认识他。','Mình quen anh ấy.']],n:'Quen ai thì dùng 认识, không dùng 知道.',q:[['很高兴___你。','认识'],['你___现在几点吗？','知道'],['这个字我不___。','认识']]},
+ {w:['看','看见'],r:[['看','Hành động nhìn, xem','我在看书。','Mình đang đọc sách.'],['看见','Kết quả: nhìn thấy','我看见他了。','Mình nhìn thấy anh ấy rồi.']],n:'Phủ định kết quả là 没看见.',q:[['晚上我___电视。','看'],['你___我的手机了吗？','看见'],['请___黑板。','看']]},
+ {w:['一点儿','有点儿'],r:[['一点儿','Sau tính từ (so sánh) hoặc trước danh từ','便宜一点儿','rẻ hơn một chút'],['有点儿','Trước tính từ, ý không hài lòng','有点儿贵','hơi đắt']],n:'Không nói 一点儿贵.',q:[['今天___冷。','有点儿'],['请说慢___。','一点儿'],['我想喝___水。','一点儿']]}
+];
+function cmpOK(g) { const cur = lessonId ? noOf(lessonId) : 0; return g.w.every(w => { const v = DATA.vocab.find(x => x['Từ'] === w); if (!v) return true; const n = noOf(v['Mã bài học']); return isKn(n) || n <= cur; }); }
+function cmpBtns(ids) { return ids.map(i => `<button class="chip" style="margin:4px 6px 8px 0" onclick="cmpPop(${i})">⚖️ So sánh ${CMP[i].w.join(' / ')}</button>`).join(''); }
+function cmpPop(i) {
+  const g = CMP[i];
+  modal(`<div class="row between"><b>⚖️ ${g.w.join(' / ')}</b><button class="x" onclick="closeModal()">Đóng</button></div>
+  ${g.r.map(r => `<p><b>${r[0]}</b>: ${r[1]}<br><span onclick="say('${r[2]}')">🔊 ${r[2]}</span><br><span class="muted small">${r[3]}</span></p>`).join('')}
+  <div class="call warn"><b>💡 Dễ sai</b> ${g.n}</div>
+  ${g.q.map(q => `<p>${q[0]}<br>${g.w.map(w => `<button class="chip" onclick="this.parentNode.querySelector('i').textContent='${w === q[1] ? ' ✅ Đúng' : ' ❌ Thử lại'}'">${w}</button>`).join(' ')}<i></i></p>`).join('')}`);
+}
+const _vc = vocabCard;
+vocabCard = function (v, ...a) { const ids = CMP.map((g, i) => i).filter(i => CMP[i].w.includes(v['Từ']) && cmpOK(CMP[i])); return _vc(v, ...a) + cmpBtns(ids); };
+const _gc = grammarCard;
+grammarCard = function (g, ...a) { const t = String(g['Tên điểm ngữ pháp (nhìn là biết)']) + ' ' + String(g['Cấu trúc'] || ''); const ids = CMP.map((c, i) => i).filter(i => CMP[i].w.filter(w => t.includes(w)).length > 1 && cmpOK(CMP[i])); return _gc(g, ...a) + cmpBtns(ids); };
 /* ---- init.js ---- */
 /* ===== khởi động ===== */
 /* build_96c: chiều cao app theo cửa sổ thật (window.innerHeight). Sau khi bấm "Có bản mới – bấm để tải lại", Chrome Android
