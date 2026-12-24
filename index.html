@@ -1583,6 +1583,16 @@ function skillStats(days) { const out = {}; const from = days ? dayKey(today() -
 function backupDue() { const ks = Object.keys(S.days); if (ks.length < 2) return 0; const first = new Date(ks.sort()[0] + 'T00:00:00').getTime(); const last = S.lastBackup || first; const d = Math.floor((Date.now() - last) / 864e5); return d >= 5 && Date.now() > (S.backupSnooze || 0) ? d : 0; }
 
 /* ---------- giọng đọc: MỘT giọng zh-CN cho cả app, tự chọn giọng tự nhiên nhất ---------- */
+/* đọc số điện thoại / số phòng từng chữ số (1 đọc yāo); chỉ đổi chữ đưa vào giọng đọc, không đổi chữ trên màn hình */
+function ttsNum(s) {
+  const D = '零幺二三四五六七八九';
+  const spell = g => [...g].map(c => D[c]).join('');
+  const phone = m => { const p = m.split(/[\s-]+/); const g = p.length > 1 ? p : m.length === 11 ? [m.slice(0, 3), m.slice(3, 7), m.slice(7)] : [m]; return g.map(spell).join('，'); };
+  return s
+    .replace(/(电话|手机|号码)([^\d。！？]{0,6})(\d(?:[\s-]?\d){2,})/g, (a, k, mid, n) => k + mid + phone(n))
+    .replace(/(?<![\d.,])1[3-9]\d(?:[\s-]?\d{4}){2}(?![\d.,元块万亿个人])/g, phone)
+    .replace(/(?<![\d.,])\d{3,4}(?=室|房间|号房)/g, spell);
+}
 const TTS = {
   voices: [], ok: 'speechSynthesis' in window, token: 0,
   score(v) {
@@ -1610,7 +1620,7 @@ const TTS = {
   },
   missing() { return this.ok && !this.voices.length && performance.now() > 3000; },
   speak(text, opt = {}) {
-    text = String(text || '').replace(/\s*\/\s*/g, '，').trim(); if (!text) { opt.onend && opt.onend(); return; }
+    text = ttsNum(String(text || '').replace(/\s*\/\s*/g, '，').trim()); if (!text) { opt.onend && opt.onend(); return; }
     if (!this.ok) { toast('Trình duyệt này không có giọng đọc.'); opt.onend && opt.onend(); return; }
     if (!this.voices.length) { this.load(); if (this.missing() && !this.warned) { this.warned = 1; toast('⚠ Máy chưa có giọng đọc tiếng Trung – vào Tôi › 🔊 Giọng đọc để xem cách cài', 6000); } }
     try { speechSynthesis.cancel(); } catch (e) { }
