@@ -1630,7 +1630,7 @@ const TTS = {
   },
   missing() { return this.ok && !this.voices.length && performance.now() > 3000; },
   speak(text, opt = {}) {
-    text = String(text || '').replace(/\s*\/\s*/g, '，').trim(); if (!text) { opt.onend && opt.onend(); return; }
+    text = String(text || '').replace(/\s*\/\s*/g, '，').replace(/觉得/g, '决的').trim(); if (!text) { opt.onend && opt.onend(); return; }
     if (!this.ok) { toast('Trình duyệt này không có giọng đọc.'); opt.onend && opt.onend(); return; }
     if (!this.voices.length) { this.load(); if (this.missing() && !this.warned) { this.warned = 1; toast('⚠ Máy chưa có giọng đọc tiếng Trung – vào Tôi › 🔊 Giọng đọc để xem cách cài', 6000); } }
     try { speechSynthesis.cancel(); } catch (e) { }
